@@ -24,7 +24,7 @@ import (
 
 // A triggered job whose delete cannot commit must not block shutdown, and is
 // triggered again by the next cron instead of being lost.
-func Test_deleteshutdown(t *testing.T) {
+func Test_shutdowndelete(t *testing.T) {
 	t.Parallel()
 
 	const jobKey = "abc/jobs/def"
