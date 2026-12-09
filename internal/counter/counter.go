@@ -91,7 +91,7 @@ func New(ctx context.Context, opts Options) (Interface, bool, error) {
 	if res.Count == 0 {
 		c.count = &stored.Counter{JobPartitionId: opts.Job.GetStored().GetPartitionId()}
 
-		if ok, err := c.tickNext(); err != nil || !ok {
+		if ok, err := c.tickNext(ctx); err != nil || !ok {
 			return nil, false, err
 		}
 
@@ -114,7 +114,7 @@ func New(ctx context.Context, opts Options) (Interface, bool, error) {
 
 	c.count = count
 
-	if ok, err := c.tickNext(); err != nil || !ok {
+	if ok, err := c.tickNext(ctx); err != nil || !ok {
 		return nil, false, err
 	}
 
@@ -156,7 +156,7 @@ func (c *counter) TriggerSuccess(ctx context.Context) (bool, error) {
 	c.count.Count++
 	c.count.Attempts = 0
 
-	if ok, err := c.tickNext(); err != nil || !ok {
+	if ok, err := c.tickNext(ctx); err != nil || !ok {
 		return false, err
 	}
 
@@ -179,7 +179,7 @@ func (c *counter) TriggerFailed(ctx context.Context) (bool, error) {
 	if !c.policyTryAgain() {
 		c.count.Count++
 		c.count.Attempts = 0
-		if ok, err := c.tickNext(); err != nil || !ok {
+		if ok, err := c.tickNext(ctx); err != nil || !ok {
 			return false, err
 		}
 	}
@@ -226,7 +226,7 @@ func (c *counter) policyTryAgain() bool {
 
 // tickNext updates the next trigger time, and deletes the counter record if
 // needed.
-func (c *counter) tickNext() (bool, error) {
+func (c *counter) tickNext(ctx context.Context) (bool, error) {
 	if c.updateNext() {
 		return true, nil
 	}
@@ -234,7 +234,7 @@ func (c *counter) tickNext() (bool, error) {
 	// Delete the job and counter keys.
 	// If the Job have been updated, then we leave the job alone to preserve it.
 	// Always attempt to delete the counter key.
-	return false, c.client.DeleteBothIfOtherHasRevision(context.Background(),
+	return false, c.client.DeleteBothIfOtherHasRevision(ctx,
 		clientapi.DeleteBothIfOtherHasRevisionOpts{
 			Key:           c.counterKey,
 			OtherKey:      c.jobKey,

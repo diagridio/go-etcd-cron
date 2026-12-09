@@ -535,7 +535,7 @@ func Test_tickNext(t *testing.T) {
 			counterKey: "abc/counters/1",
 		}
 
-		ok, err := c.tickNext()
+		ok, err := c.tickNext(t.Context())
 		require.NoError(t, err)
 		assert.True(t, ok)
 
@@ -596,7 +596,7 @@ func Test_tickNext(t *testing.T) {
 			counterKey: "abc/counters/1",
 		}
 
-		ok, err := c.tickNext()
+		ok, err := c.tickNext(t.Context())
 		require.NoError(t, err)
 		assert.False(t, ok)
 
