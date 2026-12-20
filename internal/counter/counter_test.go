@@ -1511,6 +1511,64 @@ func Test_TriggerFailed(t *testing.T) {
 	}
 }
 
+func Test_NewRestoresRetryTime(t *testing.T) {
+	t.Parallel()
+
+	client := etcd.Embedded(t)
+	keys, err := key.New(key.Options{Namespace: "abc", ID: "0"})
+	require.NoError(t, err)
+	const name = "retry"
+	due := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	interval := 5 * time.Minute
+	builder := scheduler.NewBuilder()
+	job, err := builder.Parse(&api.Job{
+		DueTime:  ptr.Of(due.Format(time.RFC3339)),
+		Schedule: ptr.Of("@every 1m"),
+		FailurePolicy: &api.FailurePolicy{
+			Policy: &api.FailurePolicy_Constant{
+				Constant: &api.FailurePolicyConstant{
+					Interval:   durationpb.New(interval),
+					MaxRetries: ptr.Of(uint32(3)),
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	schedule, err := builder.Schedule(job)
+	require.NoError(t, err)
+	data, err := proto.Marshal(job)
+	require.NoError(t, err)
+	put, err := client.Put(t.Context(), keys.JobKey(name), string(data))
+	require.NoError(t, err)
+	opts := Options{
+		Name:     name,
+		Key:      keys,
+		Client:   client,
+		Schedule: schedule,
+		Job:      &queue.QueuedJob{Stored: job, ModRevision: put.Header.GetRevision()},
+	}
+
+	original, active, err := New(t.Context(), opts)
+	require.NoError(t, err)
+	require.True(t, active)
+	for range 2 {
+		active, err = original.TriggerFailed(t.Context())
+		require.NoError(t, err)
+		require.True(t, active)
+	}
+	require.Equal(t, due.Add(2*interval), original.ScheduledTime())
+
+	recovered, active, err := New(t.Context(), opts)
+	require.NoError(t, err)
+	require.True(t, active)
+	assert.Equal(t, original.ScheduledTime(), recovered.ScheduledTime())
+
+	active, err = recovered.TriggerSuccess(t.Context())
+	require.NoError(t, err)
+	require.True(t, active)
+	assert.Equal(t, due.Add(time.Minute), recovered.ScheduledTime())
+}
+
 func Test_TriggerFailureSuccess(t *testing.T) {
 	t.Parallel()
 
