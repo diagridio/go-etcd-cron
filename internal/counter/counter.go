@@ -7,6 +7,7 @@ package counter
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -267,8 +268,23 @@ func (c *counter) updateNext() bool {
 	}
 
 	c.next = *next
+	if attempts := c.count.GetAttempts(); attempts > 0 {
+		if policy := c.job.GetStored().GetJob().GetFailurePolicy().GetConstant(); policy != nil {
+			c.next = retryTime(c.next, policy.GetInterval().AsDuration(), attempts)
+		}
+	}
 
 	return true
+}
+
+func retryTime(tick time.Time, interval time.Duration, attempts uint32) time.Time {
+	count := int64(attempts)
+	// A retry offset can exceed time.Duration even when each interval fits.
+	// Leave room for the original tick and the nanosecond carry in Unix seconds.
+	limit := (math.MaxInt64 / 2) / count
+	seconds := min(max(int64(interval/time.Second), -limit), limit) * count
+	nanos := int64(interval%time.Second)*count + int64(tick.Nanosecond())
+	return time.Unix(tick.Unix()+seconds, nanos).In(tick.Location())
 }
 
 // put will attempt to commit the count to the database. If the target Job has
