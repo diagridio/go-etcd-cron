@@ -480,3 +480,26 @@ func Test_parsePointInTime(t *testing.T) {
 		})
 	}
 }
+
+func Test_ScheduleUnsatisfiable(t *testing.T) {
+	t.Parallel()
+
+	builder := NewBuilder()
+	// February 31 is syntactically valid but never occurs.
+	job := &api.Job{Schedule: ptr.Of("0 0 0 31 2 *")}
+	parsed, err := builder.Parse(job)
+	require.NoError(t, err)
+	sched, err := builder.Schedule(parsed)
+	require.NoError(t, err)
+	assert.Nil(t, sched.Next(0, nil))
+
+	// An explicit due time still fires once, with no cron tick after it.
+	job.DueTime = ptr.Of("2026-01-01T00:00:00Z")
+	parsed, err = builder.Parse(job)
+	require.NoError(t, err)
+	sched, err = builder.Schedule(parsed)
+	require.NoError(t, err)
+	due := parsed.GetDueTime()
+	assert.Equal(t, ptr.Of(due.AsTime()), sched.Next(0, nil))
+	assert.Nil(t, sched.Next(1, due))
+}

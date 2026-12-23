@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/dapr/kit/cron"
-	"github.com/dapr/kit/ptr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -45,11 +44,21 @@ func (r *repeats) Next(count uint32, last *timestamppb.Timestamp) *time.Time {
 			return r.dueTime
 		}
 
-		return ptr.Of(r.cron.Next(*r.start))
+		return r.nextTick(*r.start)
 	}
 
-	next := r.cron.Next(last.AsTime())
-	if r.exp != nil && next.After(*r.exp) {
+	next := r.nextTick(last.AsTime())
+	if next != nil && r.exp != nil && next.After(*r.exp) {
+		return nil
+	}
+
+	return next
+}
+
+func (r *repeats) nextTick(after time.Time) *time.Time {
+	next := r.cron.Next(after)
+	// The cron parser returns the zero time for an unsatisfiable schedule.
+	if next.IsZero() {
 		return nil
 	}
 
